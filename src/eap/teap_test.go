@@ -632,7 +632,7 @@ func (rk *refKeys) bindingRequest(serverOuterTLVs []byte) []byte {
 	rk.nonce = make([]byte, 32)
 	_, _ = rand.Read(rk.nonce)
 	rk.nonce[31] &^= 1
-	b := []byte{0x80, 12, 0, 76, 0, 1, 1, 3<<4 | 0}
+	b := []byte{0x80, 12, 0, 76, 0, 1, 1, 3 << 4}
 	b = append(b, rk.nonce...)
 	b = append(b, bytes.Repeat([]byte{0xee}, 20)...)
 	b = append(b, make([]byte, 20)...)
