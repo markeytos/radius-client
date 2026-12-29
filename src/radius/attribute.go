@@ -243,7 +243,8 @@ func serializeAttributeMap(attrMap AttributeMap) ([]*Attribute, error) {
 					return attrs, err
 				}
 				attrs = append(attrs, a)
-			case AttributeTypeUserPassword:
+			case AttributeTypeUserPassword,
+				AttributeTypeTunnelPassword:
 				return attrs, fmt.Errorf("use other constructors for encrypted attributes")
 			default:
 				return attrs, fmt.Errorf("unimplemented attribute: %s", t.String())
@@ -364,6 +365,7 @@ const (
 	// Tunnel for Cisco
 	AttributeTypeTunnelType           AttributeType = 64
 	AttributeTypeTunnelMediumType     AttributeType = 65
+	AttributeTypeTunnelPassword       AttributeType = 69
 	AttributeTypeTunnelPrivateGroupId AttributeType = 81
 
 	// VLAN Attributes
@@ -439,6 +441,7 @@ const (
 
 	AttributeTypeLabelTunnelType           AttributeTypeLabel = "Tunnel-Type"
 	AttributeTypeLabelTunnelMediumType     AttributeTypeLabel = "Tunnel-Medium-Type"
+	AttributeTypeLabelTunnelPassword       AttributeTypeLabel = "Tunnel-Password"
 	AttributeTypeLabelTunnelPrivateGroupId AttributeTypeLabel = "Tunnel-Private-Group-ID"
 
 	AttributeTypeLabelEgressVlanId      AttributeTypeLabel = "Egress-VLANID"
@@ -613,6 +616,8 @@ func AttributeTypeFromString(label string) (AttributeType, error) {
 		return AttributeTypeTunnelType, nil
 	case AttributeTypeLabelTunnelMediumType:
 		return AttributeTypeTunnelMediumType, nil
+	case AttributeTypeLabelTunnelPassword:
+		return AttributeTypeTunnelPassword, nil
 	case AttributeTypeLabelTunnelPrivateGroupId:
 		return AttributeTypeTunnelPrivateGroupId, nil
 	case AttributeTypeLabelEgressVlanId:
@@ -745,6 +750,8 @@ func (t AttributeType) String() string {
 		return string(AttributeTypeLabelTunnelType)
 	case AttributeTypeTunnelMediumType:
 		return string(AttributeTypeLabelTunnelMediumType)
+	case AttributeTypeTunnelPassword:
+		return string(AttributeTypeLabelTunnelPassword)
 	case AttributeTypeTunnelPrivateGroupId:
 		return string(AttributeTypeLabelTunnelPrivateGroupId)
 	case AttributeTypeEgressVlanId:

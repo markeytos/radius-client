@@ -76,6 +76,10 @@ var (
 	tlsVersion           string
 	eapSendStart         bool
 	tlsSkipHostnameCheck bool
+	wifiKeyToRecv        string
+	wifiKeyFormatStr     string
+	wifiKeyFormat        radius.WifiKeyFormat
+	noWifiKeyToRecv      bool
 )
 
 var authCmd = &cobra.Command{
@@ -131,7 +135,12 @@ func init() {
 	authCmd.PersistentFlags().BoolVar(&eapSendStart, "eap-send-start", false, "EAP send EAP-Start")
 	authCmd.PersistentFlags().BoolVar(&tlsSkipHostnameCheck, "tls-skip-hostname-check", false, "TLS skip Hostname check in handshake")
 
+	authCmd.PersistentFlags().StringVar(&wifiKeyToRecv, "wifi-key-to-recv", "", "MAB and PAP device Wi-Fi key (iPSK passphrase) the client expects to receive")
+	authCmd.PersistentFlags().StringVar(&wifiKeyFormatStr, "wifi-key-format", string(radius.WifiKeyFormatAny), "MAB and PAP attributes the device Wi-Fi key must arrive in: any, cisco-avpair, tunnel-password or both")
+	authCmd.PersistentFlags().BoolVar(&noWifiKeyToRecv, "no-wifi-key-to-recv", false, "MAB and PAP fail if the client receives a device Wi-Fi key in Cisco-AVPair or Tunnel-Password")
+
 	authCmd.MarkFlagsRequiredTogether("username", "password")
+	authCmd.MarkFlagsMutuallyExclusive("wifi-key-to-recv", "no-wifi-key-to-recv")
 
 	authCmd.AddCommand(authUdpCmd, authTlsCmd)
 }
@@ -179,9 +188,17 @@ func auth(f func() (*radius.AuthenticationSession, string, error), protocol stri
 func internalAuth(session *radius.AuthenticationSession, serverName, protocol string) error {
 	switch protocol {
 	case authMAB:
-		return session.MAB(macAddress)
+		err := session.MAB(macAddress)
+		if err != nil {
+			return err
+		}
+		return verifyWifiKey(session)
 	case authPAP:
-		return session.PAP(username, password)
+		err := session.PAP(username, password)
+		if err != nil {
+			return err
+		}
+		return verifyWifiKey(session)
 	}
 	if !strings.HasPrefix(protocol, "eap-") && !strings.HasPrefix(protocol, "peap-") && !strings.HasPrefix(protocol, "teap-") && protocol != authMabEapMd5 {
 		return fmt.Errorf("unknown protocol picked: %s", protocol)
@@ -202,6 +219,16 @@ func internalAuth(session *radius.AuthenticationSession, serverName, protocol st
 		return err
 	}
 	return session.VerifyEAP(eapsession.RecvKey, eapsession.SendKey)
+}
+
+func verifyWifiKey(session *radius.AuthenticationSession) error {
+	switch {
+	case wifiKeyToRecv != "":
+		return session.VerifyWifiKey(wifiKeyToRecv, wifiKeyFormat)
+	case noWifiKeyToRecv:
+		return session.VerifyNoWifiKey()
+	}
+	return nil
 }
 
 func eapAuth(session *eap.Session, serverName, protocol string) error {
@@ -292,6 +319,33 @@ func prerun(cmd *cobra.Command, args []string) error {
 			strings.Join(mv, ", "),
 			protocol,
 		)
+	}
+	return checkWifiKeyFlags(cmd, protocol)
+}
+
+// checkWifiKeyFlags looks at which flags were passed rather than at their
+// values, so that an empty key, e.g. from an unset shell variable, is an error
+// instead of a check that silently does not run
+func checkWifiKeyFlags(cmd *cobra.Command, protocol string) error {
+	for _, name := range []string{"wifi-key-to-recv", "wifi-key-format", "no-wifi-key-to-recv"} {
+		if cmd.Flags().Changed(name) && protocol != authMAB && protocol != authPAP {
+			return fmt.Errorf("flag [%s] is only supported by protocols [%s] and [%s]", name, authMAB, authPAP)
+		}
+	}
+	var err error
+	wifiKeyFormat, err = radius.ParseWifiKeyFormat(wifiKeyFormatStr)
+	if err != nil {
+		return err
+	}
+	if !cmd.Flags().Changed("wifi-key-to-recv") {
+		if cmd.Flags().Changed("wifi-key-format") {
+			return fmt.Errorf("flag [wifi-key-format] requires flag [wifi-key-to-recv]")
+		}
+		return nil
+	}
+	err = radius.ValidateWifiKey(wifiKeyToRecv)
+	if err != nil {
+		return fmt.Errorf("invalid Wi-Fi key to receive: %w", err)
 	}
 	return nil
 }
