@@ -110,26 +110,21 @@ func (s *session) WriteDatagram(wd *Datagram) (int, error) {
 
 func (s *session) ReadDatagram(rd *Datagram) (int, error) {
 	var n int64
-	var err error
-	for range s.retries {
-		err = s.SetReadDeadline(time.Now().Add(s.timeout))
-		if err != nil {
-			return 0, fmt.Errorf("error setting receive deadline: %w", err)
+	err := fmt.Errorf("no attempts allowed")
+	for attempt := range s.retries {
+		if attempt > 0 {
+			_, werr := s.WriteDatagram(s.lastWrittenDatagram)
+			if werr != nil {
+				return 0, fmt.Errorf("error sending RADIUS datagram in receive retry: %w", werr)
+			}
 		}
-		n, err = rd.ReadFrom(s)
-		if err == nil && rd.Header.Identifier == s.identifier {
+		n, err = s.readMatchingDatagram(rd)
+		if err == nil {
 			break
 		}
-		_, werr := s.WriteDatagram(s.lastWrittenDatagram)
-		if werr != nil {
-			return 0, fmt.Errorf("error sending RADIUS datagram in receive retry: %w", werr)
-		}
-	}
-	if rd.Header == nil || rd.Header.Identifier != s.identifier {
-		return int(n), fmt.Errorf("did not get response from server")
 	}
 	if err != nil {
-		return int(n), fmt.Errorf("error receiving RADIUS datagram: %w", err)
+		return int(n), fmt.Errorf("did not get response from server: %w", err)
 	}
 	s.lastReadDatagram = rd
 	for _, a := range rd.Attributes {
@@ -142,6 +137,26 @@ func (s *session) ReadDatagram(rd *Datagram) (int, error) {
 		return int(n), fmt.Errorf("invalid RADIUS response authenticators")
 	}
 	return int(n), nil
+}
+
+// readMatchingDatagram waits for the response to the current request. A late or
+// duplicate response to an earlier request is dropped without sending anything:
+// a resend would make the server answer twice again, and leave the session one
+// response behind for good.
+func (s *session) readMatchingDatagram(rd *Datagram) (int64, error) {
+	err := s.SetReadDeadline(time.Now().Add(s.timeout))
+	if err != nil {
+		return 0, fmt.Errorf("error setting receive deadline: %w", err)
+	}
+	for {
+		n, err := rd.ReadFrom(s)
+		if err != nil {
+			return n, err
+		}
+		if rd.Header.Identifier == s.identifier {
+			return n, nil
+		}
+	}
 }
 
 func (s *session) WriteReadDatagram(wd *Datagram, rd *Datagram) error {
