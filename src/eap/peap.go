@@ -70,9 +70,10 @@ func (tt *PEAP) Write(b []byte) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		wd := tt.newDatagram(&Content{Type: tt.packetType, Data: []byte{0}})
-		_, err = tt.WriteDatagram(wd)
-		return 0, err
+		// sent by the next read, and only if it needs another packet: a server
+		// may put its first tunneled message in the packet of its Finished
+		tt.ackPending = true
+		return 0, nil
 	}
 	d := &Datagram{}
 	err := d.Deserialize(b)

@@ -51,6 +51,9 @@ type TLS struct {
 	// commitmentOptional accepts the end of a TLS 1.3 handshake without the
 	// commitment message, which TEAP reports with its own TLVs instead
 	commitmentOptional bool
+	// ackPending has the next read acknowledge the last packet of the server
+	// before it waits for another one
+	ackPending bool
 }
 
 func CreateTLS(session *Session, caCert, tlsVersion string, skipHostnameCheck bool) (*TLS, error) {
@@ -207,12 +210,13 @@ func (tt *TLS) Read(b []byte) (int, error) {
 				return n, fmt.Errorf("eap tls: %w", err)
 			}
 		case sessionLastActionNone, sessionLastActionReadDatagram:
-			if !tt.readMore {
+			if !tt.readMore && (!tt.ackPending || n > 0) {
 				if n == 0 {
 					return n, fmt.Errorf("eap tls: no packets in session")
 				}
 				return n, nil
 			}
+			tt.ackPending = false
 			wd := tt.newDatagram(tt.ackContent())
 			err := tt.WriteReadDatagram(wd, rd)
 			if err != nil {
@@ -261,6 +265,7 @@ func (tt *TLS) Read(b []byte) (int, error) {
 }
 
 func (tt *TLS) Write(b []byte) (int, error) {
+	tt.ackPending = false
 	nt := 0
 	s := tt.Tunnel.MaxDataSize() - 6
 	f := eaptls.FlagsLength | tt.packetVersion
