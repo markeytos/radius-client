@@ -78,6 +78,7 @@ These are the supported attributes that can be defined and their value types:
 - `State`: `binary`
 - `Termination-Action`: [`enum`](#termination-action)
 - `Tunnel-Medium-Type`: [`enum`](#tunnel-medium-type), optional [tag](#tunnel-tags)
+- `Tunnel-Password`: _use `--wifi-key-to-recv`_
 - `Tunnel-Private-Group-ID`: `string`, optional [tag](#tunnel-tags)
 - `Tunnel-Type`: [`enum`](#tunnel-type), optional [tag](#tunnel-tags)
 - `User-Name`: `string`

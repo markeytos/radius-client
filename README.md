@@ -86,6 +86,53 @@ To test MAC authentication bypass, run the following:
 $RADIUS_AUTH_COMMAND mab --mac $MAC_ADDRESS
 ```
 
+#### Device Wi-Fi Keys (iPSK)
+
+With identity PSK, each device joins the same SSID with a passphrase of its own. The
+access point authenticates the device with MAC authentication bypass, and the server
+returns the passphrase of that device in the `Access-Accept`. These flags of `mab` and
+`pap` check it, over both RADIUS/UDP and RadSec:
+
+- `--wifi-key-to-recv`: Passphrase the server must send, 8 to 63 printable ASCII characters
+- `--wifi-key-format`: Attributes the passphrase must arrive in
+  - `any` (default): either of the following, or both as long as they agree
+  - `cisco-avpair`: only `Cisco-AVPair`, as `psk-mode=ascii` and `psk=<passphrase>`
+  - `tunnel-password`: only the encrypted `Tunnel-Password`
+  - `both`: both of them, with the same passphrase
+- `--no-wifi-key-to-recv`: The server must not send a passphrase in either format. Others,
+  such as `Aruba-MPSK-Passphrase`, are not checked
+
+```bash
+# Cisco Catalyst wireless controllers (IOS-XE 9800)
+$RADIUS_AUTH_COMMAND mab --mac $MAC_ADDRESS \
+    --attrs-to-send "Service-Type:Call Check" \
+    --attrs-to-send "NAS-Port-Type:Wireless - IEEE 802.11" \
+    --attrs-to-send "Called-Station-Id:AA-BB-CC-DD-EE-FF:$SSID" \
+    --attrs-to-send "Cisco-AVPair:cisco-wlan-ssid=$SSID" \
+    --wifi-key-to-recv "$PASSPHRASE" --wifi-key-format cisco-avpair
+
+# Cisco Meraki, and others that read Tunnel-Password
+$RADIUS_AUTH_COMMAND mab --mac $MAC_ADDRESS \
+    --attrs-to-send "NAS-Port-Type:Wireless - IEEE 802.11" \
+    --attrs-to-send "Called-Station-Id:AA-BB-CC-DD-EE-FF:$SSID" \
+    --wifi-key-to-recv "$PASSPHRASE" --wifi-key-format tunnel-password
+
+# The same for a server that needs the MAC address as the password, which mab does not send
+$RADIUS_AUTH_COMMAND pap --username $MAC_ADDRESS --password $MAC_ADDRESS \
+    --attrs-to-send "Calling-Station-Id:$MAC_ADDRESS" \
+    --wifi-key-to-recv "$PASSPHRASE" --wifi-key-format tunnel-password
+
+# A device that must not get a passphrase, e.g. on a wired port
+$RADIUS_AUTH_COMMAND mab --mac $MAC_ADDRESS \
+    --attrs-to-send NAS-Port-Type:Ethernet --no-wifi-key-to-recv
+```
+
+The attributes sent are the ones a server may use to tell a wireless join from a wired
+one, see [Attributes](#attributes). With either flag, a malformed passphrase attribute
+fails the command, as does a `psk-mode` other than `ascii`, several different passphrases,
+or a `Tunnel-Password` that only holds a placeholder. The passphrase received is never
+printed.
+
 #### Password-based Authentication
 
 To test basic password authentication, you can use the following:
@@ -256,6 +303,9 @@ attributes generally have a `Acct-` prefix.
 - [RFC 5216: EAP-TLS](https://datatracker.ietf.org/doc/html/rfc5216)
 - [RFC 5281: EAP-TTLS](https://datatracker.ietf.org/doc/html/rfc5281)
 - [RFC 5997: Status in RADIUS](https://datatracker.ietf.org/doc/html/rfc5997)
+- [RFC 6614: RADIUS over TLS](https://datatracker.ietf.org/doc/html/rfc6614)
 - [RFC 8940: Session-Id Derivation for EAP-based Authentication](https://datatracker.ietf.org/doc/html/rfc8940)
 - [PEAP](https://datatracker.ietf.org/doc/html/draft-josefsson-pppext-eap-tls-eap-06)
 - [MAC Authentication Bypass](https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/sec_usr_aaa/configuration/15-sy/sec-usr-aaa-15-sy-book/sec-usr-mac-auth-bypass.pdf)
+- [Cisco Catalyst 9800 iPSK](https://www.cisco.com/c/en/us/support/docs/wireless/catalyst-9800-series-wireless-controllers/216130-configure-catalyst-9800-wlc-ipsk-with-ci.html)
+- [Cisco Meraki IPSK with RADIUS Authentication](https://documentation.meraki.com/Wireless/Design_and_Configure/Configuration_Guides/Encryption_and_Authentication/IPSK_with_RADIUS_Authentication)
